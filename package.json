@@ -1,0 +1,11 @@
+{
+  "name": "tarok",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Abrechnung für Tarock-Runden – Web-App ohne Abhängigkeiten",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "python3 -m http.server 8000"
+  }
+}
