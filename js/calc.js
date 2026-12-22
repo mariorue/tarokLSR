@@ -293,25 +293,26 @@ export function defaultTarif() {
   };
 }
 
+export const KONTRA_LABELS = ['Kein Kontra', 'Kontra', 'Re', 'Subre', '4× Kontra', '5× Kontra'];
+
 /**
  * Betrag des Spiels je Gegner in Cent (immer ≥ 0).
- * Nach Punkten: (Punkte über/unter 35) × Faktor, auf roundTo gerundet, mindestens minCents. Danach je Kontra ×2.
+ * Nach Punkten: (Punkte über/unter 35) × Faktor × 2^Kontra, dann auf roundTo gerundet (ab der Hälfte auf).
+ *   Kontra verdoppelt also schon den Faktor: Besserer ×3 mit Kontra = ×6.
  * Fixbetrag: Betrag × 2^Kontra.
  */
 export function gameAmount(type, { diff = 0, kontra = 0 }, tarif) {
   if (!Number.isInteger(kontra) || kontra < 0 || kontra > MAX_KONTRA) throw new Error('Ungültiges Kontra');
-  let base;
-  if (type.kind === 'fixed') base = type.cents;
-  else {
-    if (!Number.isInteger(diff) || diff < 0 || diff > HALF) throw new Error('Punkte über/unter 35 müssen zwischen 0 und 35 liegen');
-    base = Math.max(roundHalfUp(diff * type.factor, tarif.roundTo), diff > 0 ? tarif.minCents : 0);
-  }
-  return base * 2 ** kontra;
+  const mult = 2 ** kontra;
+  if (type.kind === 'fixed') return type.cents * mult;
+  if (!Number.isInteger(diff) || diff < 0 || diff > HALF) throw new Error('Punkte über/unter 35 müssen zwischen 0 und 35 liegen');
+  const v = roundHalfUp(diff * type.factor * mult, tarif.roundTo);
+  return diff > 0 ? Math.max(v, tarif.minCents || 0) : 0;
 }
 
-/** Betrag einer Prämie in Cent (≥ 0). Still: halber Betrag, falls erlaubt, sonst 0. */
-export function bonusAmount(def, { announced }) {
-  if (announced) return def.cents;
+/** Betrag einer Prämie in Cent (≥ 0). Angesagt: voller Betrag × 2^Kontra. Still: halber Betrag (falls erlaubt), kein Kontra. */
+export function bonusAmount(def, { announced, kontra = 0 }) {
+  if (announced) return def.cents * 2 ** (kontra || 0);
   return def.silentHalf ? Math.round(def.cents / 2) : 0;
 }
 

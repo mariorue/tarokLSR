@@ -230,8 +230,9 @@ test('Tarif: Besserer ×3, Dreier/Sa ×6, Solodreier ×12, Kontra verdoppelt', (
   assert.equal(gameAmount(g('dreier'), { diff: 5 }, t), 30);      // 30
   assert.equal(gameAmount(g('sa'), { diff: 3 }, t), 20);          // 18 → 20
   assert.equal(gameAmount(g('solodreier'), { diff: 5 }, t), 60);  // 60
-  assert.equal(gameAmount(g('besserer'), { diff: 5, kontra: 1 }, t), 40);
-  assert.equal(gameAmount(g('besserer'), { diff: 5, kontra: 5 }, t), 640);
+  assert.equal(gameAmount(g('besserer'), { diff: 5, kontra: 1 }, t), 30);   // Kontra: ×6 → 30
+  assert.equal(gameAmount(g('besserer'), { diff: 4, kontra: 1 }, t), 20);   // 24 → 20
+  assert.equal(gameAmount(g('besserer'), { diff: 5, kontra: 5 }, t), 480);  // ×96 → 480
   assert.equal(gameAmount(g('bettler'), { kontra: 1 }, t), 120);
   assert.equal(gameAmount(g('piccolo'), {}, t), 30);
   assert.throws(() => gameAmount(g('besserer'), { diff: 5, kontra: 6 }, t));
@@ -247,6 +248,8 @@ test('Tarif: Prämien – Vögel still halb, Tarok/Honer/Trull nur angesagt', ()
   assert.equal(bonusAmount(b('uhu'), { announced: false }), 20);
   assert.equal(bonusAmount(b('trull'), { announced: true }), 10);
   assert.equal(bonusAmount(b('trull'), { announced: false }), 0);
+  assert.equal(bonusAmount(b('spatz'), { announced: true, kontra: 1 }), 40); // Kontra auf Spatz
+  assert.equal(bonusAmount(b('spatz'), { announced: false, kontra: 1 }), 10); // still: kein Kontra
 });
 
 test('Tarif: Spiel + Prämien verteilen, Summe 0', () => {

@@ -318,3 +318,14 @@ html[data-theme="dark"] .toast button { color: var(--acc-ink); }
 .sb.dense .sb-total b, .sb.dense .sb-item b { font-size: .86rem; letter-spacing: -.2px; }
 .sb.dense .sb-row small { font-size: .64rem; }
 .sb-row > span { overflow: hidden; }
+
+/* Tarif-Rechner (Gegenprobe) */
+.calc { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 12px; }
+.calc.open { background: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px 12px; }
+.calc.open .calc-toggle { background: var(--card); }
+.checkbox { margin-top: 12px; }
+.cmp { margin-top: 8px; }
+.cmp td:last-child { font-weight: 800; }
+details.dev { margin-top: 8px; font-size: .86rem; }
+details.dev summary { cursor: pointer; font-weight: 650; padding: 6px 0; }
+.dev-item { padding: 8px 0; border-top: 1px solid var(--line); }
