@@ -23,7 +23,8 @@ Sie läuft komplett im Browser, auch offline, und braucht kein Konto. Alle Daten
 - **Kassa:**
   - Stand je Spieler und „Wer zahlt wem“ mit möglichst wenigen Überweisungen
   - Verlaufsdiagramm
-  - Ergebnis als Text teilen
+  - Ergebnis als Text teilen, auch direkt per WhatsApp
+- **An ein anderes Handy übergeben:** Geht der Schreiber heim, schickt er den Spieltag in der Kassa als Datei, z. B. per WhatsApp. Auf dem anderen Handy die Datei in der App öffnen (Tab „Spiel“ oder „Archiv“ → „Spieltag-Datei öffnen“) und weiterschreiben. Spieler werden über ihren Namen zugeordnet. Einen abgeschlossenen Spieltag kann man genauso zurückschicken, dann landet er auch im Archiv der anderen.
 - **Archiv:** Abgeschlossene Spieltage. Sie lassen sich ansehen, teilen, wieder öffnen oder löschen.
 - **Spieler:**
   - Spieler hinzufügen, umbenennen und löschen. Gelöschte Spieler bleiben im Archiv mit ihrem Namen erhalten.

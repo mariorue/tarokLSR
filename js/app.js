@@ -335,6 +335,9 @@ function viewSetup() {
     <button type="button" class="btn primary block" style="margin-top:14px" data-action="setup-start" ${ok ? '' : 'disabled'}>Spieltag starten</button>
     ${!ok && n ? `<p class="hint">${n < 4 ? `Noch ${4 - n} Spieler nötig.` : 'Höchstens 6 Spieler am Tisch.'}</p>` : ''}
   </section>
+  <section class="card"><h2>Spieltag von einem anderen Handy?</h2>
+    <p class="hint" style="margin-top:0">Wurde dir ein Spieltag geschickt (Datei „tarok-spieltag_…json“), hier öffnen und weiterschreiben.</p>
+    <button type="button" class="btn block" data-action="open-file" style="margin-top:10px">📥 Spieltag-Datei öffnen</button></section>
   ${state.archive.length ? `<p class="hint" style="text-align:center">Letzter Spieltag: ${fmtDate(state.archive[0].startedAt)} – siehe Archiv.</p>` : ''}`;
 }
 
@@ -408,7 +411,8 @@ function viewKassa() {
   if (!s) return '<section class="card"><p class="empty">Kein laufender Spieltag. Abgeschlossene Spieltage findest du im Archiv.</p></section>';
   const sum = sessionSummary(s);
   let html = `<section class="card"><h2>Stand nach ${s.games.length} ${s.games.length === 1 ? 'Spiel' : 'Spielen'}
-      <button type="button" class="btn small" data-action="edit-tarif">${eur(s.tarif)} / Punkt</button></h2>${sum.table}</section>
+      <button type="button" class="btn small" data-action="edit-tarif">${eur(s.tarif)} / Punkt</button></h2>
+      <p class="hint" style="margin:-4px 0 8px">Rechts steht, was jeder heute gewonnen (+) oder verloren (−) hat: Punkte × Wert pro Punkt, dazu Heben${s.drinksPaidBy ? ' und Getränke' : ''}.</p>${sum.table}</section>
     <section class="card"><h2>Wer zahlt wem</h2>${sum.transfers}
       ${s.drinksPaidBy ? '' : '<p class="hint">Getränke sind nicht eingerechnet – jeder zahlt selbst. Einstellbar im Tab Getränke.</p>'}</section>`;
   const ch = chartSvg(s);
@@ -419,7 +423,10 @@ function viewKassa() {
     : '<p class="empty">Noch kein Heben.</p>';
   html += '</section>';
   html += `<section class="card stack">
-    <button type="button" class="btn block" data-action="share-session">📤 Ergebnis teilen</button>
+    <div class="row"><button type="button" class="btn grow" data-action="share-session">📤 Ergebnis teilen</button>
+      <a class="btn grow" style="text-decoration:none" href="https://wa.me/?text=${encodeURIComponent(summaryText(s))}" target="_blank" rel="noopener">WhatsApp</a></div>
+    <button type="button" class="btn block" data-action="handover">📲 An anderes Handy übergeben</button>
+    <p class="hint" style="margin-top:4px">Schickt den Spieltag als Datei (z. B. per WhatsApp). Auf dem anderen Handy die Datei in der App öffnen und dort weiterschreiben.</p>
     <button type="button" class="btn primary block" data-action="close-session">Spieltag abschließen &amp; archivieren</button>
     <p class="hint">Abschließen speichert den Spieltag im Archiv und zählt ihn in die Spieler-Statistik.</p></section>`;
   return html;
@@ -508,7 +515,8 @@ function openCatalog() {
 /* ---------- Archiv ---------- */
 
 function viewArchiv() {
-  if (!state.archive.length) return '<section class="card"><h2>Archiv</h2><p class="empty">Noch keine abgeschlossenen Spieltage.</p><p class="hint">Im Tab „Kassa“ einen Spieltag abschließen – dann landet er hier.</p></section>';
+  const openBtn = '<button type="button" class="btn block" data-action="open-file" style="margin-top:12px">📥 Spieltag-Datei öffnen</button>';
+  if (!state.archive.length) return `<section class="card"><h2>Archiv</h2><p class="empty">Noch keine abgeschlossenen Spieltage.</p><p class="hint">Im Tab „Kassa“ einen Spieltag abschließen – dann landet er hier.</p>${openBtn}</section>`;
   return `<section class="card"><h2>Archiv <span class="badge">${state.archive.length}</span></h2><ul class="list">${state.archive.map(s => {
     const bal = C.balances(s, catalogOf(s));
     const won = id => bal[id].game + bal[id].heben;
@@ -516,7 +524,7 @@ function viewArchiv() {
     return `<li><button type="button" class="item" data-action="open-archived" data-id="${esc(s.id)}">
       <span><span class="t">${fmtDate(s.startedAt)}</span><br><span class="s">${s.games.length} Spiele · ${s.order.map(id => esc(nameOf(id, s))).join(', ')}</span></span>
       <span class="r">${best && won(best) > 0 ? `🏆 ${esc(nameOf(best, s))}<br><span class="pos num">${eur(won(best), { sign: true })}</span>` : ''}</span></button></li>`;
-  }).join('')}</ul></section>`;
+  }).join('')}</ul>${openBtn}</section>`;
 }
 
 function openArchived(id) {
@@ -529,6 +537,7 @@ function openArchived(id) {
     ${chartSvg(s) ? `<h3>Verlauf</h3>${chartSvg(s)}` : ''}
     <div class="stack" style="margin-top:16px">
       <button type="button" class="btn block" data-action="share-archived" data-id="${esc(s.id)}">📤 Ergebnis teilen</button>
+      <button type="button" class="btn block" data-action="send-archived" data-id="${esc(s.id)}">📲 Spieltag-Datei senden</button>
       ${!sess() ? `<button type="button" class="btn block" data-action="reopen-archived" data-id="${esc(s.id)}">Wieder öffnen &amp; weiterspielen</button>` : ''}
       <button type="button" class="btn danger block" data-action="del-archived" data-id="${esc(s.id)}">Spieltag löschen</button>
     </div>`);
@@ -725,8 +734,7 @@ function openSettings() {
     <div class="stack">
       <button type="button" class="btn primary block" data-action="backup-download">💾 Sicherung herunterladen</button>
       <button type="button" class="btn block" data-action="backup-share">📤 Sicherung teilen / kopieren</button>
-      <button type="button" class="btn block" data-action="backup-load">📂 Sicherung laden</button>
-      <input type="file" id="backupFile" accept=".json,application/json,text/plain" hidden>
+      <button type="button" class="btn block" data-action="open-file">📂 Sicherung oder Spieltag-Datei laden</button>
       <button type="button" class="btn block" data-action="backup-paste">Sicherung als Text einfügen</button>
     </div>
     <h3>Gefahrenzone</h3>
@@ -771,6 +779,64 @@ async function importBackup(text) {
   const before = state;
   state = next; ui.setup = null; resetEntry(); persist(); closeSheet(); render();
   toast('Sicherung geladen', { undo: () => { state = before; persist(); render(); } });
+}
+
+function fileStamp(iso) {
+  const d = new Date(iso), p = x => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Spieltag als Datei teilen (z. B. per WhatsApp), damit ein anderes Handy weiterschreiben kann. */
+async function shareSessionFile(s, running) {
+  const text = S.toSessionFile(state, s);
+  const name = `tarok-spieltag_${fileStamp(s.startedAt)}${running ? `_nach-spiel-${s.games.length}` : ''}.json`;
+  const msg = running
+    ? `Tarok-Spieltag (${s.games.length} Spiele): Datei in der Tarok-App öffnen und weiterschreiben.`
+    : `Tarok-Spieltag ${fmtDate(s.startedAt)}: Datei in der Tarok-App öffnen, dann ist er im Archiv.`;
+  try {
+    const file = new File([text], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Tarok-Spieltag', text: msg });
+      if (running) toast('Ab jetzt nur noch auf dem anderen Handy weiterschreiben', { ms: 7000 });
+      return;
+    }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast('Datei gespeichert – jetzt z. B. per WhatsApp verschicken', { ms: 7000 });
+  } catch (e) {
+    shareText(text, 'Tarok-Spieltag');
+  }
+}
+
+async function importAny(text) {
+  let d;
+  try { d = JSON.parse(text); } catch (e) { toast('Datei konnte nicht gelesen werden'); return; }
+  if (S.isSessionFile(d)) return importSessionFile(d);
+  return importBackup(text);
+}
+
+async function importSessionFile(d) {
+  let r;
+  try { r = S.mergeSessionFile(state, d); } catch (e) { toast('Das ist keine gültige Spieltag-Datei'); return; }
+  const s = d.session;
+  const sameRunning = sess() && sess().id === s.id;
+  let text;
+  if (r.mode === 'archive') text = `Abgeschlossener Spieltag vom ${fmtDate(s.startedAt)} mit ${s.games.length} Spielen kommt ins Archiv.${r.replacedCurrent ? ' Der gleiche, hier noch laufende Spieltag wird dadurch ersetzt.' : ''}`;
+  else if (sameRunning) text = `Neuerer Stand desselben Spieltags: ${s.games.length} Spiele (hier bisher ${sess().games.length}). Der Stand auf diesem Handy wird ersetzt.`;
+  else text = `Laufender Spieltag vom ${fmtDate(s.startedAt)} mit ${s.games.length} Spielen. Hier geht es dann weiter.${sess() ? ` Achtung: Der Spieltag, der hier gerade läuft (${sess().games.length} Spiele), wird ersetzt – vorher ggf. abschließen.` : ''}`;
+  if (r.newPlayers.length) text += ` Neu angelegt: ${r.newPlayers.join(', ')}.`;
+  const ok = await ask({ title: r.mode === 'archive' ? 'Ins Archiv übernehmen?' : 'Spieltag übernehmen?', text, ok: 'Übernehmen', danger: r.replacedCurrent && !sameRunning && r.mode === 'current' });
+  if (!ok) return;
+  const before = state;
+  state = r.state; ui.setup = null; resetEntry(); persist(); closeSheet();
+  ui.tab = r.mode === 'archive' ? 'archiv' : 'spiel';
+  render();
+  toast(r.mode === 'archive' ? 'Spieltag im Archiv' : 'Spieltag übernommen – weiterschreiben!', { undo: () => { state = before; persist(); render(); } });
 }
 
 /* ====================== Aktionen ====================== */
@@ -961,7 +1027,9 @@ const actions = {
   /* Einstellungen */
   'backup-download': downloadBackup,
   'backup-share': shareBackup,
-  'backup-load': () => $('#backupFile').click(),
+  'open-file': () => $('#fileIn').click(),
+  'handover': () => shareSessionFile(sess(), true),
+  'send-archived': el => { const s = state.archive.find(x => x.id === el.dataset.id); if (s) shareSessionFile(s, false); },
   'backup-paste': () => {
     openSheet('Sicherung einfügen', `<form data-form="backup-paste"><textarea name="text" placeholder="Inhalt der Sicherungsdatei hier einfügen"></textarea>
       <button class="btn primary block" type="submit" style="margin-top:10px">Laden</button></form>`);
@@ -1051,7 +1119,7 @@ const forms = {
     commit(st => { st.current.tarif = c; });
     closeSheet();
   },
-  'backup-paste': f => importBackup(f.text.value),
+  'backup-paste': f => importAny(f.text.value),
 };
 
 /* ====================== Ereignisse ====================== */
@@ -1077,9 +1145,9 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const el = e.target;
-  if (el.id === 'backupFile' && el.files[0]) {
+  if (el.id === 'fileIn' && el.files[0]) {
     const r = new FileReader();
-    r.onload = () => importBackup(String(r.result));
+    r.onload = () => importAny(String(r.result));
     r.readAsText(el.files[0]);
     el.value = '';
   }

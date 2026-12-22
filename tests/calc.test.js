@@ -161,3 +161,42 @@ test('Statistik über archivierte Spieltage', () => {
   assert.equal(st.c.worst, -110);
   assert.equal(st.a.drinks, 4);
 });
+
+import { emptyState, newSession, toSessionFile, mergeSessionFile } from '../js/store.js';
+
+test('Übergabe: Spieltag auf ein anderes Handy übernehmen, Spieler per Name zuordnen', () => {
+  const a = emptyState();
+  a.players = [{ id: 'p1', name: 'Anna' }, { id: 'p2', name: 'Ben' }, { id: 'p3', name: 'Clara' }, { id: 'p4', name: 'David' }];
+  a.catalog = [{ id: 'd1', name: 'Bier', price: 450 }];
+  const s = newSession({ seats: ['p1', 'p2', 'p3', 'p4'], firstDealer: 'p1', tarif: 10 });
+  s.games.push({ id: 'g', dealer: 'p1', pts: { p1: 3, p2: -1, p3: -1, p4: -1 }, quick: { declarer: 'p1', partner: null, value: 1, won: true } });
+  s.drinks = { p2: { d1: 2 } };
+  s.drinksPaidBy = 'p2';
+  a.current = s;
+  const file = JSON.parse(toSessionFile(a, s));
+
+  const b = emptyState();
+  b.players = [{ id: 'x1', name: 'anna' }]; // andere ID, gleicher Name
+  b.catalog = [{ id: 'y1', name: 'Bier', price: 450 }];
+  const r = mergeSessionFile(b, file);
+  assert.equal(r.mode, 'current');
+  assert.deepEqual(r.newPlayers, ['Ben', 'Clara', 'David']);
+  const c = r.state.current;
+  assert.deepEqual(c.order, ['x1', 'p2', 'p3', 'p4']);
+  assert.deepEqual(c.games[0].pts, { x1: 3, p2: -1, p3: -1, p4: -1 });
+  assert.equal(c.games[0].quick.declarer, 'x1');
+  assert.deepEqual(c.drinks, { p2: { y1: 2 } });
+  const before = balances(s, a.catalog), after = balances(c, r.state.catalog);
+  assert.equal(after.x1.total, before.p1.total);
+  assert.equal(after.p2.total, before.p2.total);
+  assert.equal(b.players.length, 1); // Original unverändert
+
+  // Abgeschlossener Spieltag zurück → landet im Archiv und ersetzt den laufenden mit gleicher ID
+  const done = { ...file, session: { ...file.session, endedAt: '2026-12-22T23:00:00Z' } };
+  const r2 = mergeSessionFile(a, done);
+  assert.equal(r2.mode, 'archive');
+  assert.equal(r2.state.current, null);
+  assert.equal(r2.state.archive.length, 1);
+  const r3 = mergeSessionFile(r2.state, done); // doppelt importiert → kein Duplikat
+  assert.equal(r3.state.archive.length, 1);
+});

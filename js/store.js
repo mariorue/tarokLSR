@@ -105,3 +105,82 @@ export function fromBackup(text) {
   if (d && Array.isArray(d.names) && Array.isArray(d.games)) return migrateV1(d);
   throw new Error('Keine gültige Tarok-Sicherung');
 }
+
+/* ---------- Spieltag-Datei (Übergabe an ein anderes Handy) ---------- */
+
+/** Einen Spieltag samt der nötigen Spieler und Getränke als Datei-Inhalt. */
+export function toSessionFile(state, session) {
+  const ids = new Set(session.order);
+  const players = session.order.map(id => {
+    const p = state.players.find(x => x.id === id);
+    return { id, name: p?.name ?? session.names?.[id] ?? 'Spieler' };
+  });
+  const used = new Set(Object.values(session.drinks).flatMap(m => Object.keys(m)));
+  const catalog = (session.catalog || state.catalog).filter(d => used.has(d.id) || !session.catalog);
+  return JSON.stringify({ app: 'tarok', kind: 'session', schema: SCHEMA, exportedAt: new Date().toISOString(), session, players: players.filter(p => ids.has(p.id)), catalog }, null, 1);
+}
+
+export function isSessionFile(d) {
+  return d && d.app === 'tarok' && d.kind === 'session' && d.session && Array.isArray(d.session.order) && Array.isArray(d.session.games) && Array.isArray(d.players);
+}
+
+const norm = s => String(s).trim().toLowerCase();
+
+/**
+ * Spieltag-Datei in den Zustand übernehmen (gibt einen neuen Zustand zurück, der alte bleibt unverändert).
+ * Spieler und Getränke werden über ID, sonst über den Namen zugeordnet, sonst neu angelegt.
+ * Läuft der Spieltag noch, wird er zum laufenden Spieltag; ist er abgeschlossen, kommt er ins Archiv.
+ * @returns {{state, mode: 'current'|'archive', replacedCurrent: boolean, newPlayers: string[]}}
+ */
+export function mergeSessionFile(prev, data) {
+  if (!isSessionFile(data)) throw new Error('Keine gültige Spieltag-Datei');
+  const st = JSON.parse(JSON.stringify(prev));
+  const s = JSON.parse(JSON.stringify(data.session));
+  const pmap = {};
+  const newPlayers = [];
+  data.players.forEach(fp => {
+    let p = st.players.find(x => x.id === fp.id) || st.players.find(x => norm(x.name) === norm(fp.name));
+    if (!p) {
+      p = { id: st.players.some(x => x.id === fp.id) ? uid() : fp.id, name: String(fp.name).slice(0, 30), createdAt: new Date().toISOString() };
+      st.players.push(p);
+      newPlayers.push(p.name);
+    }
+    pmap[fp.id] = p.id;
+  });
+  const P = id => (id == null ? id : pmap[id] ?? id);
+  const dmap = {};
+  const fileCatalog = Array.isArray(data.catalog) ? data.catalog : [];
+  fileCatalog.forEach(fd => {
+    let d = st.catalog.find(x => x.id === fd.id) || st.catalog.find(x => norm(x.name) === norm(fd.name));
+    if (!d) { d = { id: fd.id, name: String(fd.name).slice(0, 24), price: Number.isInteger(fd.price) ? fd.price : 0 }; st.catalog.push(d); }
+    dmap[fd.id] = d.id;
+  });
+  const D = id => dmap[id] ?? id;
+
+  s.order = s.order.map(P);
+  s.seats = (s.seats || []).map(P);
+  s.firstDealer = P(s.firstDealer);
+  if (s.dealerOverride) s.dealerOverride = P(s.dealerOverride);
+  s.drinksPaidBy = P(s.drinksPaidBy) ?? null;
+  s.games.forEach(g => {
+    g.dealer = P(g.dealer);
+    g.pts = Object.fromEntries(Object.entries(g.pts).map(([id, v]) => [P(id), v]));
+    if (g.quick) { g.quick.declarer = P(g.quick.declarer); g.quick.partner = P(g.quick.partner); }
+  });
+  s.heben.forEach(h => { h.winner = P(h.winner); h.loser = P(h.loser); });
+  s.drinks = Object.fromEntries(Object.entries(s.drinks || {}).map(([id, m]) => [P(id), Object.fromEntries(Object.entries(m).map(([k, n]) => [D(k), n]))]));
+  if (s.names) s.names = Object.fromEntries(Object.entries(s.names).map(([id, n]) => [P(id), n]));
+  if (s.catalog) s.catalog = s.catalog.map(d => ({ ...d, id: D(d.id) }));
+
+  let replacedCurrent = false;
+  st.archive = st.archive.filter(a => a.id !== s.id);
+  if (s.endedAt) {
+    if (st.current && st.current.id === s.id) { st.current = null; replacedCurrent = true; }
+    st.archive.push(s);
+    st.archive.sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
+    return { state: st, mode: 'archive', replacedCurrent, newPlayers };
+  }
+  replacedCurrent = !!st.current;
+  st.current = s;
+  return { state: st, mode: 'current', replacedCurrent, newPlayers };
+}
