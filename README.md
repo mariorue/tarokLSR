@@ -19,7 +19,7 @@ Sie läuft komplett im Browser, auch offline, und braucht kein Konto. Alle Daten
 - **Heben:** Nebenwetten zwischen zwei Spielern um einen beliebigen Betrag.
 - **Getränke-Strichliste** mit Preisen:
   - Summe je Spieler und je Getränk
-  - optional „X hat ausgelegt“: Dann rechnet die Kassa die Getränke mit ein.
+  - optional „X hat für alle bezahlt“: Dann rechnet die Kassa die Getränke der anderen mit ein.
 - **Kassa:**
   - Stand je Spieler und „Wer zahlt wem“ mit möglichst wenigen Überweisungen
   - Verlaufsdiagramm

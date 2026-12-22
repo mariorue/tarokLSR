@@ -200,3 +200,14 @@ test('Übergabe: Spieltag auf ein anderes Handy übernehmen, Spieler per Name zu
   const r3 = mergeSessionFile(r2.state, done); // doppelt importiert → kein Duplikat
   assert.equal(r3.state.archive.length, 1);
 });
+
+import { timeline } from '../js/calc.js';
+
+test('Spielblatt: Heben steht nach dem richtigen Spiel, laufende Summen stimmen', () => {
+  const s = sampleSession();
+  s.heben = [{ winner: 'b', loser: 'c', cents: 50, afterGame: 1 }, { winner: 'a', loser: 'b', cents: 20, afterGame: 0 }, { winner: 'a', loser: 'e', cents: 20, afterGame: 9 }];
+  const t = timeline(s);
+  assert.deepEqual(t.map(x => x.type + (x.type === 'game' ? x.index : x.heben.cents)), ['heben20', 'game0', 'heben50', 'game1', 'heben20']);
+  assert.deepEqual(t[3].running, { a: 12, b: -2, c: -6, d: -2, e: -2 });
+  assert.equal(t[4].afterGame, 2); // zu großer Wert wird auf das letzte Spiel begrenzt
+});

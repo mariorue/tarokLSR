@@ -149,7 +149,7 @@ export function drinkCountOf(session, playerId) {
 
 /**
  * Bilanz je Spieler in Cent, aufgeteilt nach Quelle.
- * Getränke fließen nur ein, wenn session.drinksPaidBy gesetzt ist (wer ausgelegt hat, bekommt sie von den anderen zurück).
+ * Getränke fließen nur ein, wenn session.drinksPaidBy gesetzt ist (wer für alle bezahlt hat, bekommt sie von den anderen zurück).
  */
 export function balances(session, catalog) {
   const tarif = session.tarif || 0;
@@ -229,4 +229,28 @@ export function playerStats(sessions, catalog) {
     });
   });
   return stats;
+}
+
+/* ---------- Spielblatt ---------- */
+
+/**
+ * Chronologische Liste aus Spielen und Heben, mit laufenden Punktesummen.
+ * Heben steht nach dem Spiel, nach dem es eingetragen wurde (afterGame), begrenzt auf vorhandene Spiele.
+ * @returns {Array<{type:'game', index:number, game:object, running:Record<string,number>} | {type:'heben', index:number, heben:object, afterGame:number}>}
+ */
+export function timeline(session) {
+  const n = session.games.length;
+  const byGame = Array.from({ length: n + 1 }, () => []);
+  session.heben.forEach((h, index) => {
+    const k = Math.max(0, Math.min(n, Number.isInteger(h.afterGame) ? h.afterGame : n));
+    byGame[k].push({ type: 'heben', index, heben: h, afterGame: k });
+  });
+  const running = Object.fromEntries(session.order.map(id => [id, 0]));
+  const out = [...byGame[0]];
+  session.games.forEach((g, i) => {
+    Object.entries(g.pts).forEach(([id, p]) => { running[id] = (running[id] || 0) + p; });
+    out.push({ type: 'game', index: i, game: g, running: { ...running } });
+    out.push(...byGame[i + 1]);
+  });
+  return out;
 }

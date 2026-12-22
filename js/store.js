@@ -18,7 +18,7 @@ export function emptyState() {
       { id: uid(), name: 'Wein', price: 0 },
       { id: uid(), name: 'Alkoholfrei', price: 0 },
     ],
-    settings: { tarif: 10, wakeLock: true },
+    settings: { tarif: 10, wakeLock: true, theme: 'light' },
     current: null,        // laufender Spieltag
     archive: [],          // abgeschlossene Spieltage (neueste zuerst)
   };

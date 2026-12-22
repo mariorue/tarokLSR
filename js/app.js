@@ -4,7 +4,7 @@
 import * as C from './calc.js';
 import * as S from './store.js';
 
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 
 /* ====================== Zustand ====================== */
 
@@ -183,6 +183,13 @@ function gameText(g, s) {
 
 /* ====================== Rendern ====================== */
 
+function applyTheme() {
+  const t = state.settings.theme || 'light';
+  document.documentElement.dataset.theme = t;
+  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', dark ? '#1b1915' : '#ffffff'));
+}
+
 function render() {
   const s = sess();
   $('#subtitle').textContent = s
@@ -227,18 +234,36 @@ function viewSpiel() {
     <button type="button" class="btn primary block" style="margin-top:12px" data-action="save-game" id="saveGame">Spiel speichern</button>
   </section>`;
 
-  html += `<section class="card"><h2>Spiele <span class="row"><button type="button" class="btn small" data-action="open-heben">Heben</button></span></h2>`;
-  if (!n) html += '<p class="empty">Noch keine Spiele. Viel Glück!</p>';
-  else {
-    html += '<ol class="games">' + s.games.map((g, i) => ({ g, i })).reverse().map(({ g, i }) => `<li><button type="button" data-action="edit-game" data-i="${i}" aria-label="Spiel ${i + 1} bearbeiten">
-      <span class="nr">${i + 1}</span>
-      <span><span class="desc">${gameText(g, s)}${g.dealer ? ` <span class="muted">· Geber ${esc(nameOf(g.dealer))}</span>` : ''}</span>
-      <span class="pts num">${Object.entries(g.pts).map(([id, p]) => `<span><span class="pdot" style="background:${colorOf(id)}"></span>${esc(nameOf(id))} <b class="${cls(p)}">${C.formatPoints(p)}</b></span>`).join('')}</span></span>
-    </button></li>`).join('') + '</ol>';
-    html += '<p class="hint">Antippen zum Bearbeiten oder Löschen.</p>';
-  }
-  html += '</section>';
+  html += `<section class="card"><h2>Spielblatt <button type="button" class="btn small" data-action="open-heben">+ Heben</button></h2>${spielblatt(s)}</section>`;
   return html;
+}
+
+/** Spielblatt wie am Papier: eine Spalte je Spieler, neueste Zeile oben, Heben dazwischen. */
+function spielblatt(s) {
+  if (!s.games.length && !s.heben.length) return '<p class="empty">Noch keine Spiele. Gut Blatt!</p>';
+  const cols = s.order;
+  const style = `style="--cols:${cols.length}"`;
+  const totals = C.pointTotals(s);
+  const head = `<div class="sb-row sb-head" ${style}><span></span>${cols.map(id => `<span class="sb-name" title="${esc(nameOf(id))}"><span class="pdot" style="background:${colorOf(id)}"></span>${esc(nameOf(id))}</span>`).join('')}</div>
+    <div class="sb-row sb-total" ${style}><span class="sb-nr">Σ</span>${cols.map(id => `<span class="num"><b class="${cls(totals[id])}">${C.formatPoints(totals[id])}</b><small>${eur(totals[id] * s.tarif, { sign: true })}</small></span>`).join('')}</div>`;
+  const rows = C.timeline(s).reverse().map(item => {
+    if (item.type === 'heben') {
+      const h = item.heben;
+      return `<button type="button" class="sb-item sb-heben" data-action="heben-row" data-i="${item.index}" aria-label="Heben löschen">
+        <span class="sb-desc">🃏 <b>Heben</b> · ${esc(nameOf(h.winner))} gewinnt ${eur(h.cents)} von ${esc(nameOf(h.loser))}</span>
+        <span class="sb-row" ${style}><span></span>${cols.map(id => id === h.winner ? `<span class="num pos">+${eur(h.cents)}</span>` : id === h.loser ? `<span class="num neg">−${eur(h.cents)}</span>` : '<span></span>').join('')}</span></button>`;
+    }
+    const g = item.game, i = item.index;
+    return `<button type="button" class="sb-item" data-action="edit-game" data-i="${i}" aria-label="Spiel ${i + 1} bearbeiten">
+      <span class="sb-desc"><span class="sb-no">${i + 1}</span>${gameText(g, s)}${g.dealer ? `<span class="muted"> · Geber ${esc(nameOf(g.dealer))}</span>` : ''}</span>
+      <span class="sb-row" ${style}><span></span>${cols.map(id => {
+        if (!(id in g.pts)) return `<span class="sb-out" title="hat ausgesetzt">–<small>${C.formatPoints(item.running[id] || 0)}</small></span>`;
+        const p = g.pts[id];
+        return `<span class="num"><b class="${cls(p)}">${C.formatPoints(p)}</b><small>${C.formatPoints(item.running[id])}</small></span>`;
+      }).join('')}</span></button>`;
+  }).join('');
+  return `<div class="sb">${head}${rows}</div>
+    <p class="hint">Große Zahl = Punkte in diesem Spiel, kleine Zahl = Zwischenstand. „–“ = hat ausgesetzt. Zeile antippen zum Ändern.</p>`;
 }
 
 function quickForm(players) {
@@ -414,7 +439,7 @@ function viewKassa() {
       <button type="button" class="btn small" data-action="edit-tarif">${eur(s.tarif)} / Punkt</button></h2>
       <p class="hint" style="margin:-4px 0 8px">Rechts steht, was jeder heute gewonnen (+) oder verloren (−) hat: Punkte × Wert pro Punkt, dazu Heben${s.drinksPaidBy ? ' und Getränke' : ''}.</p>${sum.table}</section>
     <section class="card"><h2>Wer zahlt wem</h2>${sum.transfers}
-      ${s.drinksPaidBy ? '' : '<p class="hint">Getränke sind nicht eingerechnet – jeder zahlt selbst. Einstellbar im Tab Getränke.</p>'}</section>`;
+      ${s.drinksPaidBy ? `<p class="hint">Getränke sind eingerechnet: ${esc(nameOf(s.drinksPaidBy))} hat für alle bezahlt.</p>` : '<p class="hint">Getränke sind nicht eingerechnet – jeder zahlt seine selbst. Ändern im Tab Getränke.</p>'}</section>`;
   const ch = chartSvg(s);
   if (ch) html += `<section class="card"><h2>Verlauf</h2>${ch}</section>`;
   html += `<section class="card"><h2>Heben <button type="button" class="btn small" data-action="open-heben">+ Eintragen</button></h2>`;
@@ -485,12 +510,14 @@ function viewGetraenke() {
     ? `<table class="tbl num"><tbody>${perDrink.map(x => `<tr><td>${esc(x.d.name)}</td><td>${x.n} ×</td><td>${x.d.price ? eur(x.d.price) : '–'}</td><td class="total">${x.d.price ? eur(x.n * x.d.price) : ''}</td></tr>`).join('')}</tbody>
        <tfoot><tr><td>Gesamt</td><td>${totalCount}</td><td></td><td>${total ? eur(total) : ''}</td></tr></tfoot></table>`
     : '<p class="empty">Noch nichts getrunken.</p>';
-  html += `<label class="field" style="margin-top:14px">Wer hat die Getränke bezahlt?
-      <select data-input="drinks-paid-by">
-        <option value="">Niemand ausgelegt – jeder zahlt selbst</option>
-        ${s.order.map(id => `<option value="${esc(id)}" ${s.drinksPaidBy === id ? 'selected' : ''}>${esc(nameOf(id))} hat ausgelegt</option>`).join('')}
-      </select></label>
-    <p class="hint">Hat jemand alles bezahlt, rechnet die Kassa die Getränke der anderen automatisch mit ein.</p></section>`;
+  html += `<h3>Wer zahlt die Getränke?</h3>
+    <div class="chips">
+      <button type="button" class="chip" style="--c:var(--ink)" data-action="drinks-payer" data-id="" aria-pressed="${!s.drinksPaidBy}"><span class="dot" aria-hidden="true">✓</span><span class="nm">Jeder selbst</span></button>
+      ${s.order.map(id => chip(id, { pressed: s.drinksPaidBy === id, action: 'drinks-payer' })).join('')}
+    </div>
+    <p class="hint">${s.drinksPaidBy
+      ? `<b>${esc(nameOf(s.drinksPaidBy))}</b> hat für alle bezahlt. Die anderen zahlen ihm/ihr ihre Getränke zurück – das ist in der Kassa schon eingerechnet.`
+      : 'Jeder zahlt seine Getränke selbst. Hat einer für alle bezahlt, hier antippen – dann rechnet die Kassa es mit ein.'}</p></section>`;
   return html;
 }
 
@@ -725,6 +752,10 @@ function openSettings() {
   openSheet('Einstellungen', `
     <label class="field">Standard-Wert pro Punkt (für neue Spieltage)
       <input type="text" inputmode="decimal" data-input="set-tarif" value="${centsToInput(state.settings.tarif)}"></label>
+    <h3>Darstellung</h3>
+    <div class="seg" role="group" aria-label="Darstellung">
+      ${[['light', 'Hell'], ['dark', 'Dunkel'], ['auto', 'Wie Handy']].map(([v, l]) => `<button type="button" data-action="set-theme" data-v="${v}" aria-pressed="${(state.settings.theme || 'light') === v}">${l}</button>`).join('')}
+    </div>
     <label class="row" style="margin-top:14px;justify-content:space-between"><span>Bildschirm während des Spieltags wach halten</span>
       <input type="checkbox" data-input="set-wake" ${state.settings.wakeLock ? 'checked' : ''} style="width:24px;height:24px"></label>
 
@@ -916,6 +947,13 @@ const actions = {
   'edit-game': el => openEditGame(Number(el.dataset.i)),
   'open-table': () => openTable(),
   'open-heben': () => openHeben(),
+  'heben-row': async el => {
+    const i = Number(el.dataset.i);
+    const h = sess().heben[i];
+    if (!h || !(await ask({ title: 'Heben löschen?', text: `${nameOf(h.winner)} gewinnt ${eur(h.cents)} von ${nameOf(h.loser)}`, ok: 'Löschen', danger: true }))) return;
+    commit(st => st.current.heben.splice(i, 1));
+    toast('Heben gelöscht', { undo: () => commit(st => st.current?.heben.splice(i, 0, h)) });
+  },
   'del-heben': async el => {
     const i = Number(el.dataset.i);
     const h = sess().heben[i];
@@ -978,6 +1016,7 @@ const actions = {
     if (navigator.vibrate && changed) try { navigator.vibrate(15); } catch (e) { /* egal */ }
   },
   'edit-catalog': () => openCatalog(),
+  'drinks-payer': el => commit(st => { st.current.drinksPaidBy = el.dataset.id || null; }),
   'cat-del': async el => {
     const d = state.catalog.find(x => x.id === el.dataset.id);
     if (!d || !(await ask({ title: `„${d.name}“ löschen?`, ok: 'Löschen', danger: true }))) return;
@@ -1025,6 +1064,10 @@ const actions = {
     toast(`${p.name} gelöscht`, { undo: () => commit(st => st.players.push(p)) });
   },
   /* Einstellungen */
+  'set-theme': el => {
+    state.settings.theme = el.dataset.v; persist(); applyTheme();
+    document.querySelectorAll('[data-action="set-theme"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === el.dataset.v)));
+  },
   'backup-download': downloadBackup,
   'backup-share': shareBackup,
   'open-file': () => $('#fileIn').click(),
@@ -1057,7 +1100,6 @@ const inputs = {
     refreshEntryStatus();
   },
   'setup-tarif': el => { ui.setup.tarif = el.value; },
-  'drinks-paid-by': el => commit(st => { st.current.drinksPaidBy = el.value || null; }),
   'cat-name': el => {
     const d = state.catalog.find(x => x.id === el.dataset.id);
     if (d && el.value.trim()) { d.name = el.value.trim().slice(0, 24); persist(); }
@@ -1181,6 +1223,8 @@ try { navigator.storage?.persist?.(); } catch (e) { /* optional */ }
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => { /* z. B. in eingebetteten Ansichten nicht erlaubt */ });
 }
+applyTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 persist();
 render();
 if (loaded.migrated) toast('Daten aus der alten Version übernommen ✓', { ms: 6000 });
