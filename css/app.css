@@ -329,3 +329,12 @@ html[data-theme="dark"] .toast button { color: var(--acc-ink); }
 details.dev { margin-top: 8px; font-size: .86rem; }
 details.dev summary { cursor: pointer; font-weight: 650; padding: 6px 0; }
 .dev-item { padding: 8px 0; border-top: 1px solid var(--line); }
+
+/* Rechner Schritt für Schritt */
+.step h3 { display: flex; align-items: center; gap: 8px; }
+.step-no { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--acc); color: var(--acc-ink); font-size: .7rem; letter-spacing: 0; }
+.step-sub { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.extras { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.extras-label { font-size: .8rem; font-weight: 700; color: var(--mute); text-transform: uppercase; letter-spacing: .4px; min-width: 56px; }
+.seg.mini.kontra { display: inline-grid; flex: 1; margin-top: 0; }
+.seg.mini.kontra button { min-height: 32px; padding: 2px 4px; }

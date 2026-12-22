@@ -1,6 +1,6 @@
 // Offline-Cache: App-Dateien werden beim ersten Besuch gespeichert.
 // Bei jeder neuen Version CACHE hochzählen, damit Handys die neuen Dateien laden.
-const CACHE = 'tarok-v2.3.0';
+const CACHE = 'tarok-v2.4.0';
 const FILES = [
   './', './index.html', './css/app.css', './js/app.js', './js/calc.js', './js/store.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',

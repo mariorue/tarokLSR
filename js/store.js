@@ -43,6 +43,17 @@ export function newSession({ seats, firstDealer, tarif, unit = 'points' }) {
 /** Fehlende Felder älterer 2.x-Stände ergänzen. */
 export function upgrade(s) {
   if (!s.tarif || !Array.isArray(s.tarif.games) || !Array.isArray(s.tarif.bonuses)) s.tarif = defaultTarif();
+  // Neue Standard-Werte (z. B. „alle Stiche“, neue Prämien) einmalig ergänzen, ohne eigene Änderungen zu überschreiben
+  if ((s.tarif.version || 1) < 2) {
+    const def = defaultTarif();
+    s.tarif.games.forEach(g => {
+      const d = def.games.find(x => x.id === g.id);
+      if (d && g.valatCents === undefined && d.valatCents) g.valatCents = d.valatCents;
+      if (d && g.doubleBonus === undefined && d.doubleBonus) g.doubleBonus = true;
+    });
+    def.bonuses.forEach(d => { if (!s.tarif.bonuses.some(b => b.id === d.id)) s.tarif.bonuses.push(d); });
+    s.tarif.version = 2;
+  }
   s.settings = { tarif: 10, wakeLock: true, theme: 'light', unit: 'cents', ...s.settings };
   return s;
 }

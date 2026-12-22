@@ -16,7 +16,9 @@ Sie läuft komplett im Browser, auch offline, und braucht kein Konto. Alle Daten
 - **Tarif-Rechner als Gegenprobe** (optional, „🧮 Mit Tarif nachrechnen“): Spiel wählen, dann wer, Partner, um wie viel, gewonnen/verloren, Kontra und Prämien. Die App zeigt ihre Rechnung neben eurer Eingabe, ✓ oder ✗. Mit einem Tipp lassen sich die App-Werte übernehmen. Im Spielblatt steht dann „🧮 ✓“ oder „🧮 ≠“, und unter ⚙ → Tarif zeigt der Tarif-Test, wie oft die App richtig lag, samt Liste der Abweichungen.
   - So rechnet der Tarif: Punkte über/unter 35 × Faktor × 2^Kontra = Cent, auf ganze 10 Cent gerundet, ab 5 auf. Kontra verdoppelt also den Faktor (Besserer ×3 → ×6).
   - Standard-Faktoren: Besserer ×3, Dreier ×6, Sa ×6, Solodreier ×12. Fix: Bettler 0,60 €, Piccolo 0,30 €.
-  - Prämien: Spatz 0,20, Uhu 0,40, Kakadu 0,60, Wildsau 0,80, Fünfer 1,00 €. Still zählen sie die Hälfte, angesagt voll und kontrierbar. Tarok, Honer und Trull (je 0,10 €) zählen nur angesagt.
+  - Alle Stiche (Valat): Besserer 2,40 €, Dreier und Sa 4,80 €, Solodreier 9,60 €. Kontra verdoppelt auch das.
+  - Beim Solodreier zählen alle Prämien doppelt (pro Spiel einstellbar).
+  - Prämien: Spatz 0,20, Uhu 0,40, Kakadu 0,60, Wildsau 0,80, Fünfer 1,00 €. Still zählen sie die Hälfte, angesagt voll und kontrierbar. Tarok, Honer, Trull, Vier Könige und 8 Geißblätter (je 0,10 €) zählen nur angesagt.
   - Alles ist unter ⚙ → Tarif änderbar.
 - **Schnell-Eingabe** (bei „Punkte × Wert“): Spieler wählen, dann Partner (oder „Allein“), Wert und gewonnen/verloren. Die Punkte werden so verteilt:
   - mit Partner (2 gegen 2): Gewinner je +Wert, Verlierer je −Wert

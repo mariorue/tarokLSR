@@ -267,3 +267,32 @@ test('Tarif: Spiel + Prämien verteilen, Summe 0', () => {
   assert.deepEqual(solo, { a: 180, b: -60, c: -60, d: -60 });
   assert.equal(Object.values(solo).reduce((x, y) => x + y, 0), 0);
 });
+
+test('Tarif: alle Stiche (Valat) und doppelte Prämien beim Solodreier', () => {
+  const t = defaultTarif();
+  const g = id => t.games.find(x => x.id === id);
+  assert.equal(gameAmount(g('besserer'), { valat: true }, t), 240);
+  assert.equal(gameAmount(g('dreier'), { valat: true }, t), 480);
+  assert.equal(gameAmount(g('solodreier'), { valat: true }, t), 960);
+  assert.equal(gameAmount(g('besserer'), { valat: true, kontra: 1 }, t), 480);
+  assert.throws(() => gameAmount(g('bettler'), { valat: true }, t));
+  const uhu = [{ bonusId: 'uhu', team: 'player', announced: true, made: true }];
+  assert.equal(tarifNet({ type: g('dreier'), diff: 5, won: true, kontra: 0, bonuses: uhu }, t).net, 30 + 40);
+  assert.equal(tarifNet({ type: g('solodreier'), diff: 5, won: true, kontra: 0, bonuses: uhu }, t).net, 60 + 80);
+  assert.ok(t.bonuses.some(b => b.id === 'koenige') && t.bonuses.some(b => b.id === 'geissblatt'));
+});
+
+import { upgrade } from '../js/store.js';
+
+test('Upgrade: bestehender Tarif bekommt neue Standard-Werte, eigene Werte bleiben', () => {
+  const old = defaultTarif();
+  delete old.version;
+  old.games.forEach(g => { delete g.valatCents; delete g.doubleBonus; });
+  old.bonuses = old.bonuses.filter(b => !['koenige', 'geissblatt'].includes(b.id));
+  old.games[0].factor = 4; // eigene Änderung
+  const s = upgrade({ schema: 2, players: [], archive: [], catalog: [], settings: {}, tarif: old });
+  assert.equal(s.tarif.games[0].factor, 4);
+  assert.equal(s.tarif.games[0].valatCents, 240);
+  assert.equal(s.tarif.games.find(g => g.id === 'solodreier').doubleBonus, true);
+  assert.ok(s.tarif.bonuses.some(b => b.id === 'geissblatt'));
+});

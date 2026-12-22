@@ -270,13 +270,15 @@ export function roundHalfUp(cents, step = 10) {
 /** Standard-Tarif dieser Runde. */
 export function defaultTarif() {
   return {
+    version: 2,
     roundTo: 10,        // auf ganze 10 Cent
     minCents: 0,        // Mindestbetrag je Spiel (0 = keiner)
+    // valatCents: Betrag, wenn alle Stiche gemacht werden (Valat). doubleBonus: Prämien zählen doppelt.
     games: [
-      { id: 'besserer', name: 'Besserer', kind: 'points', factor: 3, alone: false },
-      { id: 'dreier', name: 'Dreier', kind: 'points', factor: 6, alone: true },
-      { id: 'sa', name: 'Sa', kind: 'points', factor: 6, alone: true },
-      { id: 'solodreier', name: 'Solodreier', kind: 'points', factor: 12, alone: true },
+      { id: 'besserer', name: 'Besserer', kind: 'points', factor: 3, alone: false, valatCents: 240 },
+      { id: 'dreier', name: 'Dreier', kind: 'points', factor: 6, alone: true, valatCents: 480 },
+      { id: 'sa', name: 'Sa', kind: 'points', factor: 6, alone: true, valatCents: 480 },
+      { id: 'solodreier', name: 'Solodreier', kind: 'points', factor: 12, alone: true, valatCents: 960, doubleBonus: true },
       { id: 'bettler', name: 'Bettler', kind: 'fixed', cents: 60, alone: true },
       { id: 'piccolo', name: 'Piccolo', kind: 'fixed', cents: 30, alone: true },
     ],
@@ -289,6 +291,8 @@ export function defaultTarif() {
       { id: 'tarok', name: 'Tarok', cents: 10, silentHalf: false },
       { id: 'honer', name: 'Honer', cents: 10, silentHalf: false },
       { id: 'trull', name: 'Trull', cents: 10, silentHalf: false },
+      { id: 'koenige', name: 'Vier Könige', cents: 10, silentHalf: false },
+      { id: 'geissblatt', name: '8 Geißblätter', cents: 10, silentHalf: false },
     ],
   };
 }
@@ -301,9 +305,13 @@ export const KONTRA_LABELS = ['Kein Kontra', 'Kontra', 'Re', 'Subre', '4× Kontr
  *   Kontra verdoppelt also schon den Faktor: Besserer ×3 mit Kontra = ×6.
  * Fixbetrag: Betrag × 2^Kontra.
  */
-export function gameAmount(type, { diff = 0, kontra = 0 }, tarif) {
+export function gameAmount(type, { diff = 0, kontra = 0, valat = false }, tarif) {
   if (!Number.isInteger(kontra) || kontra < 0 || kontra > MAX_KONTRA) throw new Error('Ungültiges Kontra');
   const mult = 2 ** kontra;
+  if (valat) {
+    if (!Number.isInteger(type.valatCents) || type.valatCents <= 0) throw new Error('Für dieses Spiel ist kein Betrag für alle Stiche hinterlegt');
+    return type.valatCents * mult;
+  }
   if (type.kind === 'fixed') return type.cents * mult;
   if (!Number.isInteger(diff) || diff < 0 || diff > HALF) throw new Error('Punkte über/unter 35 müssen zwischen 0 und 35 liegen');
   const v = roundHalfUp(diff * type.factor * mult, tarif.roundTo);
@@ -320,13 +328,14 @@ export function bonusAmount(def, { announced, kontra = 0 }) {
  * Vorzeichenbehafteter Betrag je Gegnerpaar aus Sicht der Spielerpartei.
  * bonuses: [{bonusId, team: 'player'|'opponents', announced, made}]
  */
-export function tarifNet({ type, diff, won, kontra, bonuses = [] }, tarif) {
-  let net = (won ? 1 : -1) * gameAmount(type, { diff, kontra }, tarif);
+export function tarifNet({ type, diff, won, kontra, valat = false, bonuses = [] }, tarif) {
+  let net = (won ? 1 : -1) * gameAmount(type, { diff, kontra, valat }, tarif);
+  const bonusMult = type.doubleBonus ? 2 : 1;
   const lines = [];
   bonuses.forEach(b => {
     const def = tarif.bonuses.find(x => x.id === b.bonusId);
     if (!def) throw new Error('Unbekannte Prämie');
-    const a = bonusAmount(def, b);
+    const a = bonusAmount(def, b) * bonusMult;
     const sign = (b.team === 'player' ? 1 : -1) * (b.made ? 1 : -1);
     net += sign * a;
     lines.push({ ...b, name: def.name, cents: sign * a });

@@ -4,7 +4,7 @@
 import * as C from './calc.js';
 import * as S from './store.js';
 
-const VERSION = '2.3.0';
+const VERSION = '2.4.0';
 
 /* ====================== Zustand ====================== */
 
@@ -17,7 +17,7 @@ const ui = {
   mode: 'quick',            // 'quick' | 'free'
   playing: null,            // manuell geänderte Mitspieler (Array) oder null = Vorschlag
   quick: { declarer: null, partner: null, value: 1, won: null },
-  tq: { type: null, declarer: null, partner: null, diff: 0, won: null, kontra: 0, bonuses: [] }, // Tarif-Eingabe
+  tq: { type: null, declarer: null, partner: null, diff: 0, valat: false, won: null, kontra: 0, bonuses: [], showBonus: false }, // Tarif-Rechner
   free: {},                 // id → {sign, val}
   drinkMinus: false,
   setup: null,              // {seats:[], dealer, tarif}
@@ -156,7 +156,7 @@ function resetEntry() {
   ui.playing = null;
   ui.mode = null; // nach dem Speichern wieder die Haupt-Eingabeart
   ui.quick = { declarer: null, partner: null, value: ui.quick.value || 1, won: null };
-  ui.tq = { type: null, declarer: null, partner: null, diff: 0, won: null, kontra: 0, bonuses: [] };
+  ui.tq = { type: null, declarer: null, partner: null, diff: 0, valat: false, won: null, kontra: 0, bonuses: [], showBonus: false };
   ui.free = {};
 }
 /** Eingabearten je Abrechnungsart; „Frei“ gibt es immer. */
@@ -211,19 +211,21 @@ function tarifResult(s, players) {
   if (!q.declarer || !players.includes(q.declarer)) return { error: 'Wer hat gespielt?' };
   if (q.partner === null) return { error: 'Mit Partner oder allein?' };
   if (q.partner !== 'solo' && (!players.includes(q.partner) || q.partner === q.declarer)) return { error: 'Partner wählen' };
-  if (type.kind === 'points' && (!Number.isInteger(q.diff) || q.diff < 1 || q.diff > C.HALF)) return { error: 'Um wie viele Punkte? (1 bis 35)' };
+  const valat = !!(q.valat && type.valatCents);
+  const usesDiff = type.kind === 'points' && !valat;
+  if (usesDiff && (!Number.isInteger(q.diff) || q.diff < 1 || q.diff > C.HALF)) return { error: 'Um wie viele Punkte? (1 bis 35)' };
   if (q.won === null) return { error: 'Gewonnen oder verloren?' };
+  if (q.bonuses.some(b => b.made === null)) return { error: 'Bei jeder Prämie: geschafft oder nicht?' };
   const partner = q.partner === 'solo' ? null : q.partner;
-  const bonuses = q.bonuses.filter(b => b.made !== null);
-  if (bonuses.length !== q.bonuses.length) return { error: 'Bei jeder Prämie wählen: geschafft oder nicht' };
-  const { net, lines } = C.tarifNet({ type, diff: type.kind === 'points' ? q.diff : 0, won: q.won, kontra: q.kontra, bonuses }, tarif());
-  const game = C.gameAmount(type, { diff: type.kind === 'points' ? q.diff : 0, kontra: q.kontra }, tarif());
+  const diff = usesDiff ? q.diff : 0;
+  const { net, lines } = C.tarifNet({ type, diff, won: q.won, kontra: q.kontra, valat, bonuses: q.bonuses }, tarif());
+  const game = C.gameAmount(type, { diff, kontra: q.kontra, valat }, tarif());
   const pts = C.distribute({ players, declarer: q.declarer, partner, net });
   const err = C.validateGame(pts, { cents: true, allowZero: true });
   if (err) return { error: err, pts };
   return {
     pts,
-    tarifInfo: { type: type.id, typeName: type.name, declarer: q.declarer, partner, diff: type.kind === 'points' ? q.diff : null, won: q.won, kontra: q.kontra, game, net, bonuses: lines },
+    tarifInfo: { type: type.id, typeName: type.name, declarer: q.declarer, partner, diff: usesDiff ? q.diff : null, valat, won: q.won, kontra: q.kontra, game, net, bonuses: lines, doubleBonus: !!type.doubleBonus },
   };
 }
 
@@ -232,7 +234,7 @@ function gameText(g, s) {
     const t = g.tarif;
     const who = t.partner ? `<b>${esc(nameOf(t.declarer, s))}</b> + <b>${esc(nameOf(t.partner, s))}</b>` : `<b>${esc(nameOf(t.declarer, s))}</b>`;
     const verb = t.partner ? (t.won ? 'gewinnen' : 'verlieren') : (t.won ? 'gewinnt' : 'verliert');
-    let txt = `${who}: ${esc(t.typeName)}${t.diff ? ` um ${t.diff}` : ''} ${verb}`;
+    let txt = `${who}: ${esc(t.typeName)}${t.valat ? ' alle Stiche' : t.diff ? ` um ${t.diff}` : ''} ${verb}`;
     if (t.kontra) txt += ` · ${kontraName(t.kontra)}`;
     if (t.bonuses.length) txt += ' · ' + t.bonuses.map(b => `${esc(b.name)}${b.announced ? ' (angesagt)' : ''}${b.kontra ? ` ${kontraName(b.kontra)}` : ''} ${b.made ? '✓' : '✗'}${b.team === 'opponents' ? ' Gegner' : ''}`).join(', ');
     return txt;
@@ -242,7 +244,7 @@ function gameText(g, s) {
     if (g.quick.partner) return `<b>${a}</b> + <b>${esc(nameOf(g.quick.partner, s))}</b> ${g.quick.won ? 'gewinnen' : 'verlieren'} ${g.quick.value}`;
     return `<b>${a}</b> allein ${g.quick.won ? 'gewinnt' : 'verliert'} ${g.quick.value}`;
   }
-  if (g.check?.info) return `${g.edited ? 'Bearbeitet' : 'Selbst gerechnet'} <span class="muted">(${esc(g.check.info.typeName)}${g.check.info.diff ? ` um ${g.check.info.diff}` : ''})</span>`;
+  if (g.check?.info) { const t = g.check.info; return `${g.edited ? 'Bearbeitet' : 'Selbst gerechnet'} <span class="muted">(${esc(t.typeName)}${t.valat ? ', alle Stiche' : t.diff ? ` um ${t.diff}` : ''})</span>`; }
   return g.edited ? 'Bearbeitet' : g.migrated ? 'Übernommen' : isCents(s) ? 'Selbst gerechnet' : 'Frei eingetragen';
 }
 
@@ -376,54 +378,63 @@ function freeForm(players, s) {
 }
 
 /** Tarif-Eingabe: Spiel → Spieler → Partner → um wie viel → Ergebnis → Kontra → Prämien. */
+/** Tarif-Rechner: Schritt für Schritt – der nächste Schritt erscheint erst, wenn der vorige gewählt ist. */
 function tarifForm(players) {
   const q = ui.tq;
   const t = tarif();
   if (q.declarer && !players.includes(q.declarer)) q.declarer = null;
   if (q.partner && q.partner !== 'solo' && (!players.includes(q.partner) || q.partner === q.declarer)) q.partner = null;
   const type = tarifType(q.type);
-  let html = `<h3>Spiel</h3>
-    <div class="chips">${t.games.map(g => `<button type="button" class="chip plain" aria-pressed="${q.type === g.id}" data-action="t-type" data-id="${esc(g.id)}"><span class="nm">${esc(g.name)}</span><span class="tag">${g.kind === 'fixed' ? eur(g.cents) : '×' + g.factor}</span></button>`).join('')}</div>`;
-  if (!type) return html + '<p class="hint">Spiele, Faktoren und Prämien stellst du unter ⚙ → Tarif ein.</p>';
-  html += `<h3>Wer hat gespielt?</h3>
-    <div class="chips">${players.map(id => chip(id, { pressed: q.declarer === id, action: 't-declarer' })).join('')}</div>
-    <h3>Partner</h3>
-    <div class="chips">
+  const step = (n, title, body) => `<div class="step"><h3><span class="step-no">${n}</span>${title}</h3>${body}</div>`;
+  let html = step(1, 'Spiel', `<div class="chips">${t.games.map(g => `<button type="button" class="chip plain" aria-pressed="${q.type === g.id}" data-action="t-type" data-id="${esc(g.id)}"><span class="nm">${esc(g.name)}</span><span class="tag">${g.kind === 'fixed' ? eur(g.cents) : '×' + g.factor}</span></button>`).join('')}</div>`);
+  if (!type) return html + '<p class="hint">Spiele, Faktoren und Prämien: ⚙ → Tarif.</p>';
+  html += step(2, 'Wer hat gespielt?', `<div class="chips">${players.map(id => chip(id, { pressed: q.declarer === id, action: 't-declarer' })).join('')}</div>`);
+  if (!q.declarer) return html;
+  html += step(3, 'Partner', `<div class="chips">
       <button type="button" class="chip" aria-pressed="${q.partner === 'solo'}" data-action="t-partner" data-id="solo" style="--c:var(--ink)"><span class="dot" aria-hidden="true">1</span><span class="nm">Allein</span></button>
-      ${players.filter(id => id !== q.declarer).map(id => chip(id, { pressed: q.partner === id, action: 't-partner' })).join('')}
-    </div>`;
+      ${players.filter(id => id !== q.declarer).map(id => chip(id, { pressed: q.partner === id, action: 't-partner' })).join('')}</div>`);
+  if (q.partner === null) return html;
+  const valat = !!(q.valat && type.valatCents);
   if (type.kind === 'points') {
-    html += `<h3>Um wie viele Punkte? <span class="muted" style="text-transform:none;letter-spacing:0">(über bzw. unter 35)</span></h3>
-    <div class="stepper">
-      <button type="button" data-action="t-step" data-d="-1" aria-label="Weniger">−</button>
-      <input type="text" inputmode="numeric" id="tDiff" data-input="t-diff" value="${q.diff || ''}" placeholder="0" aria-label="Punkte über oder unter 35">
-      <button type="button" data-action="t-step" data-d="1" aria-label="Mehr">+</button>
-    </div>`;
+    html += step(4, 'Um wie viele Punkte? <span class="step-sub">(über bzw. unter 35)</span>', `
+      ${valat ? '' : `<div class="stepper">
+        <button type="button" data-action="t-step" data-d="-1" aria-label="Weniger">−</button>
+        <input type="text" inputmode="numeric" id="tDiff" data-input="t-diff" value="${q.diff || ''}" placeholder="0" aria-label="Punkte über oder unter 35">
+        <button type="button" data-action="t-step" data-d="1" aria-label="Mehr">+</button></div>`}
+      ${type.valatCents ? `<button type="button" class="chip plain" style="margin-top:8px" aria-pressed="${valat}" data-action="t-valat"><span class="nm">Alle Stiche</span><span class="tag">${eur(type.valatCents)}</span></button>` : ''}`);
+  } else if (type.valatCents) {
+    html += step(4, 'Alle Stiche?', `<button type="button" class="chip plain" aria-pressed="${valat}" data-action="t-valat"><span class="nm">Alle Stiche</span><span class="tag">${eur(type.valatCents)}</span></button>`);
   }
-  html += `<h3>Ergebnis</h3>
-    <div class="seg result" role="group" aria-label="Ergebnis">
+  html += step(type.kind === 'points' || type.valatCents ? 5 : 4, 'Ergebnis', `<div class="seg result" role="group" aria-label="Ergebnis">
       <button type="button" data-action="t-won" data-v="won" aria-pressed="${q.won === true}">Gewonnen</button>
-      <button type="button" data-action="t-won" data-v="lost" aria-pressed="${q.won === false}">Verloren</button>
-    </div>
-    <h3>Kontra</h3>
-    <div class="quickvals" style="margin-top:0">${Array.from({ length: C.MAX_KONTRA + 1 }, (_, k) => `<button type="button" data-action="t-kontra" data-v="${k}" aria-pressed="${q.kontra === k}">${k === 0 ? 'Keins' : `${C.KONTRA_LABELS[k].replace(' Kontra', '')} <small>×${2 ** k}</small>`}</button>`).join('')}</div>
-    <h3>Prämien</h3>
-    ${q.bonuses.map((b, i) => bonusRow(b, i)).join('')}
-    <div class="chips">${t.bonuses.map(d => `<button type="button" class="chip plain" data-action="t-bonus-add" data-id="${esc(d.id)}"><span class="nm">+ ${esc(d.name)}</span><span class="tag">${eur(d.cents)}</span></button>`).join('')}</div>`;
+      <button type="button" data-action="t-won" data-v="lost" aria-pressed="${q.won === false}">Verloren</button></div>`);
+  if (q.won === null) return html;
+  html += `<div class="extras">
+    <div class="row wrap"><span class="extras-label">Kontra</span>${kontraPicker(q.kontra, 't-kontra')}</div>
+    ${q.bonuses.map((b, i) => bonusRow(b, i, type)).join('')}
+    ${q.showBonus
+      ? `<div class="chips" style="margin-top:8px">${t.bonuses.map(d => `<button type="button" class="chip plain" data-action="t-bonus-add" data-id="${esc(d.id)}"><span class="nm">${esc(d.name)}</span><span class="tag">${eur(d.cents * (type.doubleBonus ? 2 : 1))}</span></button>`).join('')}</div>`
+      : `<button type="button" class="btn small" style="margin-top:8px" data-action="t-bonus-show">+ Prämie</button>`}
+    ${type.doubleBonus ? '<p class="hint">Prämien zählen bei diesem Spiel doppelt.</p>' : ''}
+  </div>`;
   return html;
 }
 
-function bonusRow(b, i) {
+function kontraPicker(cur, action, extra = '') {
+  return `<span class="seg mini kontra" role="group" aria-label="Kontra">${Array.from({ length: C.MAX_KONTRA + 1 }, (_, k) => `<button type="button" data-action="${action}" ${extra} data-v="${k}" aria-pressed="${cur === k}" title="${C.KONTRA_LABELS[k]}">${k === 0 ? '–' : '×' + 2 ** k}</button>`).join('')}</span>`;
+}
+
+function bonusRow(b, i, type) {
   const d = tarif().bonuses.find(x => x.id === b.bonusId);
   if (!d) return '';
   const seg = (key, opts) => `<div class="seg mini" role="group">${opts.map(([v, l]) => `<button type="button" data-action="t-bonus-set" data-i="${i}" data-k="${key}" data-v="${v}" aria-pressed="${String(b[key]) === v}">${l}</button>`).join('')}</div>`;
-  const silentOk = d.silentHalf;
+  const amount = C.bonusAmount(d, b) * (type.doubleBonus ? 2 : 1);
   return `<div class="bonus-row">
     <div class="row" style="justify-content:space-between"><b>${esc(d.name)}</b>
-      <span class="row"><span class="num muted">${eur(C.bonusAmount(d, b))}</span><button type="button" class="btn small ghost" data-action="t-bonus-del" data-i="${i}" aria-label="${esc(d.name)} entfernen">✕</button></span></div>
+      <span class="row"><span class="num muted">${eur(amount)}</span><button type="button" class="btn small ghost" data-action="t-bonus-del" data-i="${i}" aria-label="${esc(d.name)} entfernen">✕</button></span></div>
     ${seg('team', [['player', 'Spieler-Partei'], ['opponents', 'Gegner']])}
-    ${seg('announced', silentOk ? [['true', 'Angesagt'], ['false', 'Still (½)']] : [['true', 'Angesagt']])}
-    ${b.announced ? seg('kontra', Array.from({ length: C.MAX_KONTRA + 1 }, (_, k) => [String(k), k === 0 ? 'Kein Kontra' : `×${2 ** k}`])) : ''}
+    ${d.silentHalf ? seg('announced', [['true', 'Angesagt'], ['false', 'Still (½)']]) : ''}
+    ${b.announced ? `<div class="row wrap" style="margin-top:6px"><span class="extras-label">Kontra</span>${kontraPicker(b.kontra || 0, 't-bonus-set', `data-i="${i}" data-k="kontra"`)}</div>` : ''}
     ${seg('made', [['true', 'Geschafft ✓'], ['false', 'Nicht geschafft ✗']])}
   </div>`;
 }
@@ -457,8 +468,8 @@ function checkView(ch, own, s) {
 }
 
 function tarifBreakdown(t) {
-  const rows = [[`${esc(t.typeName)}${t.diff ? ` um ${t.diff}` : ''}${t.kontra ? ` · ${kontraName(t.kontra)}` : ''} ${t.won ? 'gewonnen' : 'verloren'}`, (t.won ? 1 : -1) * t.game]];
-  t.bonuses.forEach(b => rows.push([`${esc(b.name)} ${b.announced ? 'angesagt' : 'still'}${b.kontra ? ` · ${kontraName(b.kontra)}` : ''} ${b.made ? 'geschafft' : 'nicht geschafft'}${b.team === 'opponents' ? ' (Gegner)' : ''}`, b.cents]));
+  const rows = [[`${esc(t.typeName)}${t.valat ? ' · alle Stiche' : t.diff ? ` um ${t.diff}` : ''}${t.kontra ? ` · ${kontraName(t.kontra)}` : ''} ${t.won ? 'gewonnen' : 'verloren'}`, (t.won ? 1 : -1) * t.game]];
+  t.bonuses.forEach(b => rows.push([`${esc(b.name)} ${b.announced ? 'angesagt' : 'still'}${b.kontra ? ` · ${kontraName(b.kontra)}` : ''} ${b.made ? 'geschafft' : 'nicht geschafft'}${b.team === 'opponents' ? ' (Gegner)' : ''}${t.doubleBonus ? ' · doppelt' : ''}`, b.cents]));
   return `<table class="tbl num breakdown"><tbody>${rows.map(([l, v]) => `<tr><td>${l}</td><td class="${cls(v)}">${eur(v, { sign: true })}</td></tr>`).join('')}</tbody>
     <tfoot><tr><td>je Gegner, aus Sicht der Spieler-Partei</td><td class="${cls(t.net)}">${eur(t.net, { sign: true })}</td></tr></tfoot></table>`;
 }
@@ -975,6 +986,8 @@ function openTarifEditor() {
         <input type="text" inputmode="decimal" value="${g.kind === 'fixed' ? centsToInput(g.cents) : g.factor}" data-input="tg-val" data-i="${i}" aria-label="${g.kind === 'fixed' ? 'Betrag in Euro' : 'Faktor'}">
         <button type="button" class="btn small ghost" data-action="tg-del" data-i="${i}" aria-label="${esc(g.name)} löschen">✕</button>
         <label class="tarif-alone"><input type="checkbox" data-input="tg-alone" data-i="${i}" ${g.alone ? 'checked' : ''}> meist allein gespielt</label>
+        <label class="tarif-alone"><input type="checkbox" data-input="tg-double" data-i="${i}" ${g.doubleBonus ? 'checked' : ''}> Prämien zählen doppelt</label>
+        <label class="tarif-alone">Alle Stiche (€, leer = gibt es nicht) <input type="text" inputmode="decimal" style="width:90px;margin-left:auto" value="${g.valatCents ? centsToInput(g.valatCents) : ''}" data-input="tg-valat" data-i="${i}" aria-label="Betrag für alle Stiche"></label>
       </div>`).join('')}
       <button type="button" class="btn small" data-action="tg-add">+ Spiel</button>
       <p class="hint">„Punkte ×“: Punkte über bzw. unter 35 × Faktor = Cent, gerundet. „Fix“: fester Betrag. Jedes Kontra verdoppelt.</p>
@@ -1011,6 +1024,13 @@ function openTarifEditor() {
       else { const ok = intOk(el.value.trim()); el.style.borderColor = ok ? '' : 'var(--neg)'; if (ok) { g.factor = Number(el.value.trim()); persist(); } }
     },
     'tg-alone': el => { t.games[el.dataset.i].alone = el.checked; persist(); },
+    'tg-double': el => { t.games[el.dataset.i].doubleBonus = el.checked; persist(); },
+    'tg-valat': el => {
+      const v = el.value.trim();
+      const c = v === '' ? 0 : C.parseEuroToCents(v);
+      const ok = c !== null && c >= 0; el.style.borderColor = ok ? '' : 'var(--neg)';
+      if (ok) { if (c) t.games[el.dataset.i].valatCents = c; else delete t.games[el.dataset.i].valatCents; persist(); }
+    },
     'tg-del': async el => {
       const g = t.games[el.dataset.i];
       if (!(await ask({ title: `„${g.name}“ löschen?`, ok: 'Löschen', danger: true }))) return;
@@ -1205,10 +1225,13 @@ const actions = {
   't-step': el => { ui.tq.diff = Math.min(C.HALF, Math.max(0, (ui.tq.diff || 0) + Number(el.dataset.d))); render(); },
   't-won': el => { ui.tq.won = el.dataset.v === 'won'; render(); },
   't-kontra': el => { ui.tq.kontra = Number(el.dataset.v); render(); },
+  't-valat': () => { ui.tq.valat = !ui.tq.valat; render(); },
+  't-bonus-show': () => { ui.tq.showBonus = true; render(); },
   't-bonus-add': el => {
     const d = tarif().bonuses.find(x => x.id === el.dataset.id);
     if (!d) return;
-    ui.tq.bonuses.push({ bonusId: d.id, team: 'player', announced: !d.silentHalf, kontra: 0, made: null });
+    ui.tq.bonuses.push({ bonusId: d.id, team: 'player', announced: true, kontra: 0, made: null });
+    ui.tq.showBonus = false;
     render();
   },
   't-bonus-set': el => {
