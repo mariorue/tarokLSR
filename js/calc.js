@@ -115,13 +115,13 @@ export function sumPoints(pts) {
 }
 
 /** Prüft ein Spiel: genau 4 Mitspieler, ganze Zahlen, Summe 0. Gibt Fehlertext oder null zurück. */
-export function validateGame(pts, { requireFour = true } = {}) {
+export function validateGame(pts, { requireFour = true, allowZero = false, cents = false } = {}) {
   const ids = Object.keys(pts);
   if (requireFour && ids.length !== PLAYERS_PER_GAME) return `Es müssen genau ${PLAYERS_PER_GAME} Spieler mitspielen (jetzt ${ids.length}).`;
-  if (ids.some(id => !Number.isInteger(pts[id]))) return 'Nur ganze Punkte sind erlaubt.';
-  if (ids.every(id => pts[id] === 0)) return 'Bitte Punkte eintragen.';
+  if (ids.some(id => !Number.isInteger(pts[id]))) return cents ? 'Ungültiger Betrag.' : 'Nur ganze Punkte sind erlaubt.';
+  if (!allowZero && ids.every(id => pts[id] === 0)) return cents ? 'Bitte Beträge eintragen.' : 'Bitte Punkte eintragen.';
   const s = sumPoints(pts);
-  if (s !== 0) return `Die Summe ist ${formatPoints(s)} statt 0.`;
+  if (s !== 0) return `Die Summe ist ${cents ? formatEuro(s, { sign: true }) : formatPoints(s)} statt 0.`;
   return null;
 }
 
@@ -219,13 +219,13 @@ export function playerStats(sessions, catalog) {
       st.games += played.length;
       st.won += played.filter(g => g.pts[id] > 0).length;
       st.lost += played.filter(g => g.pts[id] < 0).length;
-      st.points += r.points;
+      if (s.unit !== 'cents') st.points += r.points;
       const dayMoney = r.game + r.heben; // Getränke sind keine Gewinne/Verluste
       st.money += dayMoney;
       st.drinks += drinkCountOf(s, id);
       if (st.best === null || dayMoney > st.best) st.best = dayMoney;
       if (st.worst === null || dayMoney < st.worst) st.worst = dayMoney;
-      st.history.push({ sessionId: s.id, date: s.endedAt || s.startedAt, points: r.points, money: dayMoney, games: played.length });
+      st.history.push({ sessionId: s.id, date: s.endedAt || s.startedAt, points: s.unit === 'cents' ? null : r.points, money: dayMoney, games: played.length });
     });
   });
   return stats;
@@ -253,4 +253,94 @@ export function timeline(session) {
     out.push(...byGame[i + 1]);
   });
   return out;
+}
+
+/* ---------- Tarif (Abrechnung direkt in Cent) ---------- */
+
+export const HALF = 35;      // Hälfte der 70 Kartenpunkte
+export const MAX_KONTRA = 5;
+
+/** Kaufmännisch auf ein Vielfaches von step runden (ab der Hälfte auf). */
+export function roundHalfUp(cents, step = 10) {
+  if (step <= 1) return Math.round(cents);
+  const s = Math.sign(cents) || 1;
+  return s * Math.floor((Math.abs(cents) + step / 2) / step) * step;
+}
+
+/** Standard-Tarif dieser Runde. */
+export function defaultTarif() {
+  return {
+    roundTo: 10,        // auf ganze 10 Cent
+    minCents: 0,        // Mindestbetrag je Spiel (0 = keiner)
+    games: [
+      { id: 'besserer', name: 'Besserer', kind: 'points', factor: 3, alone: false },
+      { id: 'dreier', name: 'Dreier', kind: 'points', factor: 6, alone: true },
+      { id: 'sa', name: 'Sa', kind: 'points', factor: 6, alone: true },
+      { id: 'solodreier', name: 'Solodreier', kind: 'points', factor: 12, alone: true },
+      { id: 'bettler', name: 'Bettler', kind: 'fixed', cents: 60, alone: true },
+      { id: 'piccolo', name: 'Piccolo', kind: 'fixed', cents: 30, alone: true },
+    ],
+    bonuses: [
+      { id: 'spatz', name: 'Spatz', cents: 20, silentHalf: true },
+      { id: 'uhu', name: 'Uhu', cents: 40, silentHalf: true },
+      { id: 'kakadu', name: 'Kakadu', cents: 60, silentHalf: true },
+      { id: 'wildsau', name: 'Wildsau', cents: 80, silentHalf: true },
+      { id: 'fuenfer', name: 'Fünfer', cents: 100, silentHalf: true },
+      { id: 'tarok', name: 'Tarok', cents: 10, silentHalf: false },
+      { id: 'honer', name: 'Honer', cents: 10, silentHalf: false },
+      { id: 'trull', name: 'Trull', cents: 10, silentHalf: false },
+    ],
+  };
+}
+
+/**
+ * Betrag des Spiels je Gegner in Cent (immer ≥ 0).
+ * Nach Punkten: (Punkte über/unter 35) × Faktor, auf roundTo gerundet, mindestens minCents. Danach je Kontra ×2.
+ * Fixbetrag: Betrag × 2^Kontra.
+ */
+export function gameAmount(type, { diff = 0, kontra = 0 }, tarif) {
+  if (!Number.isInteger(kontra) || kontra < 0 || kontra > MAX_KONTRA) throw new Error('Ungültiges Kontra');
+  let base;
+  if (type.kind === 'fixed') base = type.cents;
+  else {
+    if (!Number.isInteger(diff) || diff < 0 || diff > HALF) throw new Error('Punkte über/unter 35 müssen zwischen 0 und 35 liegen');
+    base = Math.max(roundHalfUp(diff * type.factor, tarif.roundTo), diff > 0 ? tarif.minCents : 0);
+  }
+  return base * 2 ** kontra;
+}
+
+/** Betrag einer Prämie in Cent (≥ 0). Still: halber Betrag, falls erlaubt, sonst 0. */
+export function bonusAmount(def, { announced }) {
+  if (announced) return def.cents;
+  return def.silentHalf ? Math.round(def.cents / 2) : 0;
+}
+
+/**
+ * Vorzeichenbehafteter Betrag je Gegnerpaar aus Sicht der Spielerpartei.
+ * bonuses: [{bonusId, team: 'player'|'opponents', announced, made}]
+ */
+export function tarifNet({ type, diff, won, kontra, bonuses = [] }, tarif) {
+  let net = (won ? 1 : -1) * gameAmount(type, { diff, kontra }, tarif);
+  const lines = [];
+  bonuses.forEach(b => {
+    const def = tarif.bonuses.find(x => x.id === b.bonusId);
+    if (!def) throw new Error('Unbekannte Prämie');
+    const a = bonusAmount(def, b);
+    const sign = (b.team === 'player' ? 1 : -1) * (b.made ? 1 : -1);
+    net += sign * a;
+    lines.push({ ...b, name: def.name, cents: sign * a });
+  });
+  return { net, lines };
+}
+
+/** Betrag je Gegnerpaar auf die Mitspieler verteilen (wie quickPoints, aber in Cent, auch 0 oder negativ). */
+export function distribute({ players, declarer, partner = null, net }) {
+  const team = partner ? [declarer, partner] : [declarer];
+  const opp = players.filter(p => !team.includes(p));
+  if (partner && players.length !== 4) throw new Error('Partnerspiel braucht genau 4 Mitspieler');
+  const pts = {};
+  if (partner) { team.forEach(p => { pts[p] = net; }); opp.forEach(p => { pts[p] = -net; }); }
+  else { pts[declarer] = net * opp.length; opp.forEach(p => { pts[p] = -net; }); }
+  Object.keys(pts).forEach(k => { if (Object.is(pts[k], -0)) pts[k] = 0; });
+  return pts;
 }

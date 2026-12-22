@@ -12,10 +12,16 @@ Sie läuft komplett im Browser, auch offline, und braucht kein Konto. Alle Daten
   - bei 6 setzen der Geber und der nächste Geber aus
 
   Der Vorschlag lässt sich jederzeit ändern.
-- **Schnell-Eingabe:** Spieler wählen, dann Partner (oder „Allein“), Wert und gewonnen/verloren. Die Punkte werden so verteilt:
+- **Abrechnung nach Tarif** (Standard): Man wählt das Spiel, wer gespielt hat, den Partner oder „Allein“, um wie viele Punkte über bzw. unter 35, gewonnen/verloren, Kontra und Prämien. Die App rechnet den Betrag je Gegner aus:
+  - Spiele nach Punkten: Punkte × Faktor = Cent. Das wird auf ganze 10 Cent gerundet, ab 5 auf (15 → 20, 12 → 10). Standard: Besserer ×3, Dreier ×6, Sa ×6, Solodreier ×12.
+  - Fixe Spiele: Bettler 0,60 €, Piccolo 0,30 €.
+  - Kontra: Jedes Kontra verdoppelt, höchstens 5 Kontras (×32).
+  - Prämien: Spatz 0,20, Uhu 0,40, Kakadu 0,60, Wildsau 0,80 und Fünfer 1,00 € zählen still die Hälfte. Tarok, Honer und Trull (je 0,10 €) zählen nur angesagt. Jede Prämie gilt für die Spieler-Partei oder die Gegner, geschafft oder nicht.
+  - Alles ist unter ⚙ → Tarif änderbar: Spiele, Faktoren, Beträge, Prämien, Rundung und Mindestbetrag.
+- **Schnell-Eingabe** (bei „Punkte × Wert“): Spieler wählen, dann Partner (oder „Allein“), Wert und gewonnen/verloren. Die Punkte werden so verteilt:
   - mit Partner (2 gegen 2): Gewinner je +Wert, Verlierer je −Wert
   - allein (1 gegen 3): Spieler ±3 × Wert, die drei Gegner je ∓Wert
-- **Freie Eingabe:** Punkte je Spieler selbst eintragen. Gespeichert wird nur, wenn die Summe 0 ergibt.
+- **Freie Eingabe:** Punkte bzw. Euro je Spieler selbst eintragen, jederzeit möglich, auch zum Korrigieren. Gespeichert wird nur, wenn die Summe 0 ergibt. Im Spielblatt zeigt jedes Spiel „Σ 0 ✓“.
 - **Heben:** Nebenwetten zwischen zwei Spielern um einen beliebigen Betrag.
 - **Getränke-Strichliste** mit Preisen:
   - Summe je Spieler und je Getränk

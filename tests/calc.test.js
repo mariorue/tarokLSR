@@ -211,3 +211,56 @@ test('Spielblatt: Heben steht nach dem richtigen Spiel, laufende Summen stimmen'
   assert.deepEqual(t[3].running, { a: 12, b: -2, c: -6, d: -2, e: -2 });
   assert.equal(t[4].afterGame, 2); // zu großer Wert wird auf das letzte Spiel begrenzt
 });
+
+import { roundHalfUp, defaultTarif, gameAmount, bonusAmount, tarifNet, distribute } from '../js/calc.js';
+
+test('Tarif: Rundung auf ganze 10 Cent, ab 5 auf', () => {
+  assert.equal(roundHalfUp(15), 20);
+  assert.equal(roundHalfUp(12), 10);
+  assert.equal(roundHalfUp(14), 10);
+  assert.equal(roundHalfUp(36), 40);
+  assert.equal(roundHalfUp(0), 0);
+});
+
+test('Tarif: Besserer ×3, Dreier/Sa ×6, Solodreier ×12, Kontra verdoppelt', () => {
+  const t = defaultTarif();
+  const g = id => t.games.find(x => x.id === id);
+  assert.equal(gameAmount(g('besserer'), { diff: 5 }, t), 20);    // 15 → 20
+  assert.equal(gameAmount(g('besserer'), { diff: 4 }, t), 10);    // 12 → 10
+  assert.equal(gameAmount(g('dreier'), { diff: 5 }, t), 30);      // 30
+  assert.equal(gameAmount(g('sa'), { diff: 3 }, t), 20);          // 18 → 20
+  assert.equal(gameAmount(g('solodreier'), { diff: 5 }, t), 60);  // 60
+  assert.equal(gameAmount(g('besserer'), { diff: 5, kontra: 1 }, t), 40);
+  assert.equal(gameAmount(g('besserer'), { diff: 5, kontra: 5 }, t), 640);
+  assert.equal(gameAmount(g('bettler'), { kontra: 1 }, t), 120);
+  assert.equal(gameAmount(g('piccolo'), {}, t), 30);
+  assert.throws(() => gameAmount(g('besserer'), { diff: 5, kontra: 6 }, t));
+  assert.throws(() => gameAmount(g('besserer'), { diff: 36 }, t));
+  t.minCents = 10;
+  assert.equal(gameAmount(g('besserer'), { diff: 1 }, t), 10);    // 3 → 0, aber Mindestbetrag
+});
+
+test('Tarif: Prämien – Vögel still halb, Tarok/Honer/Trull nur angesagt', () => {
+  const t = defaultTarif();
+  const b = id => t.bonuses.find(x => x.id === id);
+  assert.equal(bonusAmount(b('uhu'), { announced: true }), 40);
+  assert.equal(bonusAmount(b('uhu'), { announced: false }), 20);
+  assert.equal(bonusAmount(b('trull'), { announced: true }), 10);
+  assert.equal(bonusAmount(b('trull'), { announced: false }), 0);
+});
+
+test('Tarif: Spiel + Prämien verteilen, Summe 0', () => {
+  const t = defaultTarif();
+  const type = t.games.find(x => x.id === 'besserer');
+  const { net } = tarifNet({ type, diff: 5, won: true, kontra: 0, bonuses: [
+    { bonusId: 'spatz', team: 'player', announced: false, made: true },   // +10
+    { bonusId: 'trull', team: 'opponents', announced: true, made: true }, // −10
+    { bonusId: 'uhu', team: 'player', announced: true, made: false },     // −40
+  ] }, t);
+  assert.equal(net, 20 + 10 - 10 - 40);
+  const p = distribute({ players: ['a', 'b', 'c', 'd'], declarer: 'a', partner: 'c', net });
+  assert.deepEqual(p, { a: -20, c: -20, b: 20, d: 20 });
+  const solo = distribute({ players: ['a', 'b', 'c', 'd'], declarer: 'a', net: 60 });
+  assert.deepEqual(solo, { a: 180, b: -60, c: -60, d: -60 });
+  assert.equal(Object.values(solo).reduce((x, y) => x + y, 0), 0);
+});

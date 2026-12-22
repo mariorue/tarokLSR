@@ -1,7 +1,7 @@
 /**
  * Datenhaltung: ein versionierter Zustand in localStorage, plus Migration der ersten Version.
  */
-import { parseEuroToCents } from './calc.js';
+import { parseEuroToCents, defaultTarif } from './calc.js';
 
 export const KEY = 'tarok-app-v2';
 const OLD_KEY = 'tarok-abrechnung-v1';
@@ -18,7 +18,8 @@ export function emptyState() {
       { id: uid(), name: 'Wein', price: 0 },
       { id: uid(), name: 'Alkoholfrei', price: 0 },
     ],
-    settings: { tarif: 10, wakeLock: true, theme: 'light' },
+    settings: { tarif: 10, wakeLock: true, theme: 'light', unit: 'cents' },
+    tarif: defaultTarif(), // Spielarten, Faktoren, Prämien
     current: null,        // laufender Spieltag
     archive: [],          // abgeschlossene Spieltage (neueste zuerst)
   };
@@ -31,12 +32,19 @@ export function emptyState() {
  *   heben[{id, at, afterGame, winner, loser, cents}], drinks{playerId:{drinkId:n}}, drinksPaidBy,
  *   names{id:name} (Schnappschuss beim Archivieren), catalog (Schnappschuss beim Archivieren) }
  */
-export function newSession({ seats, firstDealer, tarif }) {
+export function newSession({ seats, firstDealer, tarif, unit = 'points' }) {
   return {
-    id: uid(), startedAt: new Date().toISOString(), endedAt: null, tarif,
+    id: uid(), startedAt: new Date().toISOString(), endedAt: null, tarif, unit,
     order: [...seats], seats: [...seats], firstDealer,
     games: [], heben: [], drinks: {}, drinksPaidBy: null,
   };
+}
+
+/** Fehlende Felder älterer 2.x-Stände ergänzen. */
+export function upgrade(s) {
+  if (!s.tarif || !Array.isArray(s.tarif.games) || !Array.isArray(s.tarif.bonuses)) s.tarif = defaultTarif();
+  s.settings = { tarif: 10, wakeLock: true, theme: 'light', unit: 'cents', ...s.settings };
+  return s;
 }
 
 function isValidState(s) {
@@ -72,7 +80,7 @@ export function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw);
-      if (isValidState(s)) return { state: s, migrated: false };
+      if (isValidState(s)) return { state: upgrade(s), migrated: false };
     }
     const oldRaw = localStorage.getItem(OLD_KEY);
     if (oldRaw) {
@@ -100,7 +108,7 @@ export function toBackup(state) {
 /** Sicherung einlesen (neues Format oder Sicherung der ersten Version). Wirft bei ungültiger Datei. */
 export function fromBackup(text) {
   const d = JSON.parse(text);
-  if (d && d.app === 'tarok' && isValidState(d.state)) return d.state;
+  if (d && d.app === 'tarok' && isValidState(d.state)) return upgrade(d.state);
   if (d && d.app === 'tarok-abrechnung' && d.state && Array.isArray(d.state.names)) return migrateV1(d.state);
   if (d && Array.isArray(d.names) && Array.isArray(d.games)) return migrateV1(d);
   throw new Error('Keine gültige Tarok-Sicherung');
